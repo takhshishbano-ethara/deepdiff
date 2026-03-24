@@ -1,43 +1,19 @@
 import logging
 from ast import literal_eval
 from functools import lru_cache
-
 logger = logging.getLogger(__name__)
-
 GETATTR = 'GETATTR'
 GET = 'GET'
-
 
 class PathExtractionError(ValueError):
     pass
 
-
 class RootCanNotBeModified(ValueError):
     pass
 
-
 def _add_to_elements(elements, elem, inside):
-    # Ignore private items
-    if not elem:
-        return
-    if not elem.startswith('__'):
-        remove_quotes = False
-        if '𝆺𝅥𝅯' in elem or '\\' in elem:
-            remove_quotes = True
-        else:
-            try:
-                elem = literal_eval(elem)
-                remove_quotes = False
-            except (ValueError, SyntaxError):
-                remove_quotes = True
-        if remove_quotes and elem[0] == elem[-1] and elem[0] in {'"', "'"}:
-            elem = elem[1: -1]
-        action = GETATTR if inside == '.' else GET
-        elements.append((elem, action))
-
-
+    pass
 DEFAULT_FIRST_ELEMENT = ('root', GETATTR)
-
 
 @lru_cache(maxsize=1024 * 128)
 def _path_to_elements(path, root_element=DEFAULT_FIRST_ELEMENT):
@@ -49,134 +25,19 @@ def _path_to_elements(path, root_element=DEFAULT_FIRST_ELEMENT):
         >>> _path_to_elements(path, root_element=None)
         [(4.3, 'GET'), ('b', 'GETATTR'), ('a3', 'GET')]
     """
-    if isinstance(path, (tuple, list)):
-        return path
-    elements = []
-    if root_element:
-        elements.append(root_element)
-    elem = ''
-    inside = False
-    prev_char = None
-    path = path[4:]  # removing "root from the beginning"
-    brackets = []
-    inside_quotes = False
-    quote_used = ''
-    for char in path:
-        if prev_char == '𝆺𝅥𝅯':
-            elem += char
-        elif char in {'"', "'"}:
-            elem += char
-            # If we are inside and the quote is not what we expected, the quote is not closing
-            if not(inside_quotes and quote_used != char):
-                inside_quotes = not inside_quotes
-                if inside_quotes:
-                    quote_used = char
-                else:
-                    _add_to_elements(elements, elem, inside)
-                    elem = ''
-                    quote_used = ''
-        elif inside_quotes:
-            elem += char
-        elif char == '[':
-            if inside == '.':
-                _add_to_elements(elements, elem, inside)
-                inside = '['
-                elem = ''
-            # we are already inside. The bracket is a part of the word.
-            elif inside == '[':
-                elem += char
-            else:
-                inside = '['
-                brackets.append('[')
-                elem = ''
-        elif char == '.':
-            if inside == '[':
-                elem += char
-            elif inside == '.':
-                _add_to_elements(elements, elem, inside)
-                elem = ''
-            else:
-                inside = '.'
-                elem = ''
-        elif char == ']':
-            if brackets and brackets[-1] == '[':
-                brackets.pop()
-            if brackets:
-                elem += char
-            else:
-                _add_to_elements(elements, elem, inside)
-                elem = ''
-                inside = False
-        else:
-            elem += char
-        prev_char = char
-    if elem:
-        _add_to_elements(elements, elem, inside)
-    return tuple(elements)
-
+    pass
 
 def _get_nested_obj(obj, elements, next_element=None):
-    for (elem, action) in elements:
-        check_elem(elem)
-        if action == GET:
-            obj = obj[elem]
-        elif action == GETATTR:
-            obj = getattr(obj, elem)
-    return obj
-
+    pass
 
 def _guess_type(elements, elem, index, next_element):
-    # If we are not at the last elements
-    if index < len(elements) - 1:
-        # We assume it is a nested dictionary not a nested list
-        return {}
-    if isinstance(next_element, int):
-        return []
-    return {}
-
+    pass
 
 def check_elem(elem):
-    if isinstance(elem, str) and elem.startswith("__") and elem.endswith("__"):
-        raise ValueError("traversing dunder attributes is not allowed")
-
+    pass
 
 def _get_nested_obj_and_force(obj, elements, next_element=None):
-    prev_elem = None
-    prev_action = None
-    prev_obj = obj
-    for index, (elem, action) in enumerate(elements):
-        check_elem(elem)
-        _prev_obj = obj
-        if action == GET:
-            try:
-                obj = obj[elem]
-                prev_obj = _prev_obj
-            except KeyError:
-                obj[elem] = _guess_type(elements, elem, index, next_element)
-                obj = obj[elem]
-                prev_obj = _prev_obj
-            except IndexError:
-                if isinstance(obj, list) and isinstance(elem, int) and elem >= len(obj):
-                    obj.extend([None] * (elem - len(obj)))
-                    obj.append(_guess_type(elements, elem, index), next_element)
-                    obj = obj[-1]
-                    prev_obj = _prev_obj
-                elif isinstance(obj, list) and len(obj) == 0 and prev_elem:
-                    # We ran into an empty list that should have been a dictionary
-                    # We need to change it from an empty list to a dictionary
-                    obj = {elem: _guess_type(elements, elem, index, next_element)}
-                    if prev_action == GET:
-                        prev_obj[prev_elem] = obj
-                    else:
-                        setattr(prev_obj, prev_elem, obj)
-                    obj = obj[elem]
-        elif action == GETATTR:
-            obj = getattr(obj, elem)
-            prev_obj = _prev_obj
-        prev_elem = elem
-        prev_action = action
-    return obj
-
+    pass
 
 def extract(obj, path):
     """
@@ -232,9 +93,7 @@ def extract(obj, path):
         'a'
 
     """
-    elements = _path_to_elements(path, root_element=None)
-    return _get_nested_obj(obj, elements)
-
+    pass
 
 def parse_path(path, root_element=DEFAULT_FIRST_ELEMENT, include_actions=False):
     """
@@ -265,34 +124,10 @@ def parse_path(path, root_element=DEFAULT_FIRST_ELEMENT, include_actions=False):
         [{'element': 'joe', 'action': 'GET'}, {'element': 'age', 'action': 'GETATTR'}]
 
     """
-
-    result = _path_to_elements(path, root_element=root_element)
-    result = iter(result)
-    if root_element:
-        next(result)  # We don't want the root item
-    if include_actions is False:
-        return [i[0] for i in result]
-    return [{'element': i[0], 'action': i[1]} for i in result]
-
+    pass
 
 def stringify_element(param, quote_str=None):
-    has_quote = "'" in param
-    has_double_quote = '"' in param
-    if has_quote and has_double_quote and not quote_str:
-        new_param = []
-        for char in param:
-            if char in {'"', "'"}:
-                new_param.append('𝆺𝅥𝅯')
-            new_param.append(char)
-        result = '"' + ''.join(new_param) + '"'
-    elif has_quote:
-        result = f'"{param}"'
-    elif has_double_quote:
-        result = f"'{param}'"
-    else:
-        result = param if quote_str is None else quote_str.format(param)
-    return result
-
+    pass
 
 def stringify_path(path, root_element=DEFAULT_FIRST_ELEMENT, quote_str="'{}'"):
     """
@@ -301,23 +136,4 @@ def stringify_path(path, root_element=DEFAULT_FIRST_ELEMENT, quote_str="'{}'"):
     For example [1, 2, 'age'] should become
     root[1][2]['age']
     """
-    if not path:
-        return root_element[0]
-    result = [root_element[0]]
-    has_actions = False
-    try:
-        if path[0][1] in {GET, GETATTR}:
-            has_actions = True
-    except (KeyError, IndexError, TypeError):
-        pass
-    if not has_actions:
-        path = [(i, GET) for i in path]
-        path[0] = (path[0][0], root_element[1])  # The action for the first element might be a GET or GETATTR. We update the action based on the root_element.
-    for element, action in path:
-        if isinstance(element, str) and action == GET:
-            element = stringify_element(element, quote_str)
-        if action == GET:
-            result.append(f"[{element}]")
-        else:
-            result.append(f".{element}")
-    return ''.join(result)
+    pass

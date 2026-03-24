@@ -2,10 +2,8 @@ import re
 from typing import Any, Optional, List, TYPE_CHECKING
 from abc import ABCMeta, abstractmethod
 from deepdiff.helper import convert_item_or_items_into_compiled_regexes_else_none
-
 if TYPE_CHECKING:
     from deepdiff import DeepDiff
-
 
 class BaseOperatorPlus(metaclass=ABCMeta):
 
@@ -18,11 +16,12 @@ class BaseOperatorPlus(metaclass=ABCMeta):
         pass
 
     @abstractmethod
-    def give_up_diffing(self, level, diff_instance: "DeepDiff") -> bool:
+    def give_up_diffing(self, level, diff_instance: 'DeepDiff') -> bool:
         """
         Given a level which includes t1 and t2 in the tree view, and the "distance" between l1 and l2.
         do we consider t1 and t2 to be equal or not. The distance is a number between zero to one and is calculated by DeepDiff to measure how similar objects are.
         """
+        pass
 
     @abstractmethod
     def normalize_value_for_hashing(self, parent: Any, obj: Any) -> Any:
@@ -33,11 +32,9 @@ class BaseOperatorPlus(metaclass=ABCMeta):
         """
         pass
 
-
-
 class BaseOperator:
 
-    def __init__(self, regex_paths:Optional[List[str]]=None, types:Optional[List[type]]=None):
+    def __init__(self, regex_paths: Optional[List[str]]=None, types: Optional[List[type]]=None):
         if regex_paths:
             self.regex_paths = convert_item_or_items_into_compiled_regexes_else_none(regex_paths)
         else:
@@ -45,27 +42,15 @@ class BaseOperator:
         self.types = types
 
     def match(self, level) -> bool:
-        if self.regex_paths:
-            for pattern in self.regex_paths:
-                matched = re.search(pattern, level.path()) is not None
-                if matched:
-                    return True
-        if self.types:
-            for type_ in self.types:
-                if isinstance(level.t1, type_) and isinstance(level.t2, type_):
-                    return True
-        return False
+        pass
 
     def give_up_diffing(self, level, diff_instance) -> bool:
-        raise NotImplementedError('Please implement the diff function.')
-
+        pass
 
 class PrefixOrSuffixOperator:
 
     def match(self, level) -> bool:
-        return level.t1 and level.t2 and isinstance(level.t1, str) and isinstance(level.t2, str)
+        pass
 
     def give_up_diffing(self, level, diff_instance) -> bool:
-        t1 = level.t1
-        t2 = level.t2
-        return t1.startswith(t2) or t2.startswith(t1)
+        pass

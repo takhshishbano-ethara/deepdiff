@@ -5,130 +5,36 @@ import os
 import json
 import uuid
 import logging
-import re  # NOQA
-import builtins  # NOQA
-import datetime  # NOQA
-import decimal  # NOQA
-import orderly_set  # NOQA
-import collections  # NOQA
+import re
+import builtins
+import datetime
+import decimal
+import orderly_set
+import collections
 import ipaddress
 import base64
 from copy import deepcopy, copy
 from functools import partial
 from collections.abc import Mapping, KeysView
-from typing import (
-    Callable, Optional, Union,
-    overload, Literal, Any,
-)
-from deepdiff.helper import (
-    strings,
-    get_type,
-    TEXT_VIEW,
-    np_float32,
-    np_float64,
-    np_int32,
-    np_int64,
-    np_ndarray,
-    Opcode,
-    SetOrdered,
-    pydantic_base_model_type,
-    PydanticBaseModel,
-    NotPresent,
-    ipranges,
-)
+from typing import Callable, Optional, Union, overload, Literal, Any
+from deepdiff.helper import strings, get_type, TEXT_VIEW, np_float32, np_float64, np_int32, np_int64, np_ndarray, Opcode, SetOrdered, pydantic_base_model_type, PydanticBaseModel, NotPresent, ipranges
 from deepdiff.model import DeltaResult
-
 try:
     import orjson
-except ImportError:  # pragma: no cover.
+except ImportError:
     orjson = None
-
 logger = logging.getLogger(__name__)
 
 class UnsupportedFormatErr(TypeError):
     pass
-
-
 NONE_TYPE = type(None)
-
-CSV_HEADER_MAX_CHUNK_SIZE = 2048  # The chunk needs to be big enough that covers a couple of rows of data.
-
-
+CSV_HEADER_MAX_CHUNK_SIZE = 2048
 MODULE_NOT_FOUND_MSG = 'DeepDiff Delta did not find {} in your modules. Please make sure it is already imported.'
 FORBIDDEN_MODULE_MSG = "Module '{}' is forbidden. You need to explicitly pass it by passing a safe_to_import parameter"
 DELTA_IGNORE_ORDER_NEEDS_REPETITION_REPORT = 'report_repetition must be set to True when ignore_order is True to create the delta object.'
 DELTA_ERROR_WHEN_GROUP_BY = 'Delta can not be made when group_by is used since the structure of data is modified from the original form.'
-
-SAFE_TO_IMPORT = frozenset({
-    'builtins.range',
-    'builtins.complex',
-    'builtins.set',
-    'builtins.frozenset',
-    'builtins.slice',
-    'builtins.str',
-    'builtins.bytes',
-    'builtins.list',
-    'builtins.tuple',
-    'builtins.int',
-    'builtins.float',
-    'builtins.dict',
-    'builtins.bool',
-    'builtins.bin',
-    'builtins.None',
-    'datetime.datetime',
-    'datetime.time',
-    'datetime.timedelta',
-    'decimal.Decimal',
-    'uuid.UUID',
-    'orderly_set.sets.OrderedSet',
-    'orderly_set.sets.OrderlySet',
-    'orderly_set.sets.StableSetEq',
-    'deepdiff.helper.SetOrdered',
-    'collections.namedtuple',
-    'collections.OrderedDict',
-    're.Pattern',
-    'deepdiff.helper.Opcode',
-    'ipaddress.IPv4Interface',
-    'ipaddress.IPv6Interface',
-    'ipaddress.IPv4Network',
-    'ipaddress.IPv6Network',
-    'ipaddress.IPv4Address',
-    'ipaddress.IPv6Address',
-    'collections.abc.KeysView',
-})
-
-
-TYPE_STR_TO_TYPE = {
-    'range': range,
-    'complex': complex,
-    'set': set,
-    'frozenset': frozenset,
-    'slice': slice,
-    'str': str,
-    'bytes': bytes,
-    'list': list,
-    'tuple': tuple,
-    'int': int,
-    'float': float,
-    'dict': dict,
-    'bool': bool,
-    'bin': bin,
-    'None': None,
-    'NoneType': None,
-    'datetime': datetime.datetime,
-    'time': datetime.time,
-    'timedelta': datetime.timedelta,
-    'Decimal': decimal.Decimal,
-    'SetOrdered': SetOrdered,
-    'namedtuple': collections.namedtuple,
-    'OrderedDict': collections.OrderedDict,
-    'Pattern': re.Pattern,
-    'iprange': str,
-    'IPv4Address': ipaddress.IPv4Address,
-    'IPv6Address': ipaddress.IPv6Address,
-    'KeysView': list,
-}
-
+SAFE_TO_IMPORT = frozenset({'builtins.range', 'builtins.complex', 'builtins.set', 'builtins.frozenset', 'builtins.slice', 'builtins.str', 'builtins.bytes', 'builtins.list', 'builtins.tuple', 'builtins.int', 'builtins.float', 'builtins.dict', 'builtins.bool', 'builtins.bin', 'builtins.None', 'datetime.datetime', 'datetime.time', 'datetime.timedelta', 'decimal.Decimal', 'uuid.UUID', 'orderly_set.sets.OrderedSet', 'orderly_set.sets.OrderlySet', 'orderly_set.sets.StableSetEq', 'deepdiff.helper.SetOrdered', 'collections.namedtuple', 'collections.OrderedDict', 're.Pattern', 'deepdiff.helper.Opcode', 'ipaddress.IPv4Interface', 'ipaddress.IPv6Interface', 'ipaddress.IPv4Network', 'ipaddress.IPv6Network', 'ipaddress.IPv4Address', 'ipaddress.IPv6Address', 'collections.abc.KeysView'})
+TYPE_STR_TO_TYPE = {'range': range, 'complex': complex, 'set': set, 'frozenset': frozenset, 'slice': slice, 'str': str, 'bytes': bytes, 'list': list, 'tuple': tuple, 'int': int, 'float': float, 'dict': dict, 'bool': bool, 'bin': bin, 'None': None, 'NoneType': None, 'datetime': datetime.datetime, 'time': datetime.time, 'timedelta': datetime.timedelta, 'Decimal': decimal.Decimal, 'SetOrdered': SetOrdered, 'namedtuple': collections.namedtuple, 'OrderedDict': collections.OrderedDict, 'Pattern': re.Pattern, 'iprange': str, 'IPv4Address': ipaddress.IPv4Address, 'IPv6Address': ipaddress.IPv6Address, 'KeysView': list}
 
 class ModuleNotFoundError(ImportError):
     """
@@ -136,13 +42,11 @@ class ModuleNotFoundError(ImportError):
     """
     pass
 
-
 class ForbiddenModule(ImportError):
     """
     Raised when a module is not explicitly allowed to be imported
     """
     pass
-
 
 class SerializationMixin:
 
@@ -151,12 +55,7 @@ class SerializationMixin:
         :ref:`to_json_pickle_label`
         Get the json pickle of the diff object. Unless you need all the attributes and functionality of DeepDiff, running to_json() is the safer option that json pickle.
         """
-        try:
-            import jsonpickle
-            copied = self.copy()  # type: ignore
-            return jsonpickle.encode(copied)
-        except ImportError:  # pragma: no cover. Json pickle is getting deprecated.
-            logger.error('jsonpickle library needs to be installed in order to run to_json_pickle')  # pragma: no cover. Json pickle is getting deprecated.
+        pass
 
     @classmethod
     def from_json_pickle(cls, value):
@@ -165,11 +64,7 @@ class SerializationMixin:
         Load DeepDiff object with all the bells and whistles from the json pickle dump.
         Note that json pickle dump comes from to_json_pickle
         """
-        try:
-            import jsonpickle
-            return jsonpickle.decode(value)
-        except ImportError:  # pragma: no cover. Json pickle is getting deprecated.
-            logger.error('jsonpickle library needs to be installed in order to run from_json_pickle')  # pragma: no cover. Json pickle is getting deprecated.
+        pass
 
     def to_json(self, default_mapping: Optional[dict]=None, force_use_builtin_json=False, **kwargs):
         """
@@ -208,13 +103,7 @@ class SerializationMixin:
             >>> ddiff.to_json(default_mapping=default_mapping)
             '{"type_changes": {"root": {"old_type": "A", "new_type": "B", "old_value": "obj A", "new_value": "obj B"}}}'
         """
-        dic = self.to_dict(view_override=TEXT_VIEW)
-        return json_dumps(
-            dic,
-            default_mapping=default_mapping,
-            force_use_builtin_json=force_use_builtin_json,
-            **kwargs,
-        )
+        pass
 
     def to_dict(self, view_override: Optional[str]=None) -> dict:
         """
@@ -226,16 +115,9 @@ class SerializationMixin:
             override the view that was used to generate the diff when converting to the dictionary.
             The options are the text or tree.
         """
+        pass
 
-        view = view_override if view_override else self.view  # type: ignore
-        return dict(self._get_view_results(view))  # type: ignore
-
-    def _to_delta_dict(
-        self,
-        directed: bool = True,
-        report_repetition_required: bool = True,
-        always_include_values: bool = False,
-    ) -> dict:
+    def _to_delta_dict(self, directed: bool=True, report_repetition_required: bool=True, always_include_values: bool=False) -> dict:
         """
         Dump to a dictionary suitable for delta usage.
         Unlike to_dict, this is not dependent on the original view that the user chose to create the diff.
@@ -258,50 +140,7 @@ class SerializationMixin:
         was set to be True in the diff object.
 
         """
-        if self.group_by is not None:  # type: ignore
-            raise ValueError(DELTA_ERROR_WHEN_GROUP_BY)
-
-        if directed and not always_include_values:
-            _iterable_opcodes = {}  # type: ignore
-            for path, op_codes in self._iterable_opcodes.items():  # type: ignore
-                _iterable_opcodes[path] = []
-                for op_code in op_codes:
-                    new_op_code = Opcode(
-                        tag=op_code.tag,
-                        t1_from_index=op_code.t1_from_index,
-                        t1_to_index=op_code.t1_to_index,
-                        t2_from_index=op_code.t2_from_index,
-                        t2_to_index=op_code.t2_to_index,
-                        new_values=op_code.new_values,
-                    )
-                    _iterable_opcodes[path].append(new_op_code)
-        else:
-            _iterable_opcodes = self._iterable_opcodes  # type: ignore
-
-        result = DeltaResult(
-            tree_results=self.tree,  # type: ignore
-            ignore_order=self.ignore_order,  # type: ignore
-            always_include_values=always_include_values,
-            _iterable_opcodes=_iterable_opcodes,
-        )
-        result.remove_empty_keys()
-        if report_repetition_required and self.ignore_order and not self.report_repetition:  # type: ignore
-            raise ValueError(DELTA_IGNORE_ORDER_NEEDS_REPETITION_REPORT)
-        if directed:
-            for report_key, report_value in result.items():
-                if isinstance(report_value, Mapping):
-                    for path, value in report_value.items():
-                        if isinstance(value, Mapping) and 'old_value' in value:
-                            del value['old_value']  # type: ignore
-        if self._numpy_paths:  # type: ignore
-            # Note that keys that start with '_' are considered internal to DeepDiff
-            # and will be omitted when counting distance. (Look inside the distance module.)
-            result['_numpy_paths'] = self._numpy_paths  # type: ignore
-
-        if self.iterable_compare_func:  # type: ignore
-            result['_iterable_compare_func_was_used'] = True
-
-        return deepcopy(dict(result))
+        pass
 
     def pretty(self, prefix: Optional[Union[str, Callable]]=None):
         """
@@ -318,27 +157,9 @@ class SerializationMixin:
             Item root[4] removed from set.
             Item root[1] removed from set.
         """
-        result = []
-        if prefix is None:
-            prefix = ''
-        keys = sorted(self.tree.keys())  # type: ignore # sorting keys to guarantee constant order across python versions.
-        for key in keys:
-            for item_key in self.tree[key]:  # type: ignore
-                result += [pretty_print_diff(item_key)]
-
-        if callable(prefix):
-            return "\n".join(f"{prefix(diff=self)}{r}" for r in result)
-        return "\n".join(f"{prefix}{r}" for r in result)
-
-
-# Maximum size allowed for integer arguments to constructors that allocate
-# memory proportional to the argument (e.g. bytes(n), bytearray(n)).
-# This prevents denial-of-service via crafted pickle payloads. (CVE-2026-33155)
-_MAX_ALLOC_SIZE = 128 * 1024 * 1024  # 128 MB
-
-# Callables where an integer argument directly controls memory allocation size.
+        pass
+_MAX_ALLOC_SIZE = 128 * 1024 * 1024
 _SIZE_SENSITIVE_CALLABLES = frozenset({bytes, bytearray})
-
 
 class _SafeConstructor:
     """Wraps a type constructor to prevent excessive memory allocation via the REDUCE opcode."""
@@ -350,15 +171,8 @@ class _SafeConstructor:
     def __call__(self, *args, **kwargs):
         for arg in args:
             if isinstance(arg, int) and arg > _MAX_ALLOC_SIZE:
-                raise pickle.UnpicklingError(
-                    "Refusing to create {}() with size {}: "
-                    "exceeds the maximum allowed size of {} bytes. "
-                    "This could be a denial-of-service attack payload.".format(
-                        self._wrapped.__name__, arg, _MAX_ALLOC_SIZE
-                    )
-                )
+                raise pickle.UnpicklingError('Refusing to create {}() with size {}: exceeds the maximum allowed size of {} bytes. This could be a denial-of-service attack payload.'.format(self._wrapped.__name__, arg, _MAX_ALLOC_SIZE))
         return self._wrapped(*args, **kwargs)
-
 
 class _RestrictedUnpickler(pickle.Unpickler):
 
@@ -377,32 +191,15 @@ class _RestrictedUnpickler(pickle.Unpickler):
         super().__init__(*args, **kwargs)
 
     def find_class(self, module, name):
-        # Only allow safe classes from self.safe_to_import.
-        module_dot_class = '{}.{}'.format(module, name)
-        if module_dot_class in self.safe_to_import:
-            try:
-                module_obj = sys.modules[module]
-            except KeyError:
-                raise ModuleNotFoundError(MODULE_NOT_FOUND_MSG.format(module_dot_class)) from None
-            cls = getattr(module_obj, name)
-            # Wrap size-sensitive callables to prevent DoS via large allocations
-            if cls in _SIZE_SENSITIVE_CALLABLES:
-                return _SafeConstructor(cls)
-            return cls
-        # Forbid everything else.
-        raise ForbiddenModule(FORBIDDEN_MODULE_MSG.format(module_dot_class)) from None
+        pass
 
     def persistent_load(self, pid):
-        if pid == "<<NoneType>>":
-            return type(None)
-
+        pass
 
 class _RestrictedPickler(pickle.Pickler):
-    def persistent_id(self, obj):
-        if obj is NONE_TYPE:  # NOQA
-            return "<<NoneType>>"
-        return None
 
+    def persistent_id(self, obj):
+        pass
 
 def pickle_dump(obj, file_obj=None, protocol=4):
     """
@@ -420,12 +217,7 @@ def pickle_dump(obj, file_obj=None, protocol=4):
     If file_obj is passed the return value will be None. It will write the object's pickle contents into the file.
     However if no file_obj is passed, then it will return the pickle serialization of the obj in the form of bytes.
     """
-    file_obj_passed = bool(file_obj)
-    file_obj = file_obj or io.BytesIO()
-    _RestrictedPickler(file_obj, protocol=protocol, fix_imports=False).dump(obj)
-    if not file_obj_passed:
-        return file_obj.getvalue()
-
+    pass
 
 def pickle_load(content=None, file_obj=None, safe_to_import=None):
     """
@@ -455,191 +247,34 @@ def pickle_load(content=None, file_obj=None, safe_to_import=None):
 
 
     """
-    if not content and not file_obj:
-        raise ValueError('Please either pass the content or the file_obj to pickle_load.') 
-    if isinstance(content, str):
-        content = content.encode('utf-8')
-    if content:
-        file_obj = io.BytesIO(content)
-    return _RestrictedUnpickler(file_obj, safe_to_import=safe_to_import).load()
-
+    pass
 
 def _get_pretty_form_text(verbose_level):
-    pretty_form_texts = {
-        "type_changes": "Type of {diff_path} changed from {type_t1} to {type_t2} and value changed from {val_t1} to {val_t2}.",
-        "values_changed": "Value of {diff_path} changed from {val_t1} to {val_t2}.",
-        "dictionary_item_added": "Item {diff_path} added to dictionary.",
-        "dictionary_item_removed": "Item {diff_path} removed from dictionary.",
-        "iterable_item_added": "Item {diff_path} added to iterable.",
-        "iterable_item_removed": "Item {diff_path} removed from iterable.",
-        "attribute_added": "Attribute {diff_path} added.",
-        "attribute_removed": "Attribute {diff_path} removed.",
-        "set_item_added": "Item root[{val_t2}] added to set.",
-        "set_item_removed": "Item root[{val_t1}] removed from set.",
-        "repetition_change": "Repetition change for item {diff_path}.",
-    }
-    if verbose_level == 2:
-        pretty_form_texts.update(
-            {
-                "dictionary_item_added": "Item {diff_path} ({val_t2}) added to dictionary.",
-                "dictionary_item_removed": "Item {diff_path} ({val_t1}) removed from dictionary.",
-                "iterable_item_added": "Item {diff_path} ({val_t2}) added to iterable.",
-                "iterable_item_removed": "Item {diff_path} ({val_t1}) removed from iterable.",
-                "attribute_added": "Attribute {diff_path} ({val_t2}) added.",
-                "attribute_removed": "Attribute {diff_path} ({val_t1}) removed.",
-            }
-        )
-    return pretty_form_texts
-
+    pass
 
 def pretty_print_diff(diff):
-    type_t1 = get_type(diff.t1).__name__
-    type_t2 = get_type(diff.t2).__name__
-
-    val_t1 = '"{}"'.format(str(diff.t1)) if type_t1 == "str" else str(diff.t1)
-    val_t2 = '"{}"'.format(str(diff.t2)) if type_t2 == "str" else str(diff.t2)
-
-    diff_path = diff.path(root='root')
-    return _get_pretty_form_text(diff.verbose_level).get(diff.report_type, "").format(
-        diff_path=diff_path,
-        type_t1=type_t1,
-        type_t2=type_t2,
-        val_t1=val_t1,
-        val_t2=val_t2)
-
+    pass
 
 def load_path_content(path, file_type=None):
     """
     Loads and deserializes the content of the path.
     """
-
-    if file_type is None:
-        file_type = path.split('.')[-1]
-    if file_type == 'json':
-        with open(path, 'r') as the_file:
-            content = json_loads(the_file.read())
-    elif file_type in {'yaml', 'yml'}:
-        try:
-            import yaml
-        except ImportError:  # pragma: no cover.
-            raise ImportError('Pyyaml needs to be installed.') from None  # pragma: no cover.
-        with open(path, 'r') as the_file:
-            content = yaml.safe_load(the_file)
-    elif file_type == 'toml':
-        try:
-            if sys.version_info >= (3, 11):
-                import tomllib as tomli
-            else:
-                import tomli
-        except ImportError:  # pragma: no cover.
-            raise ImportError('On python<=3.10 tomli needs to be installed.') from None  # pragma: no cover.
-        with open(path, 'rb') as the_file:
-            content = tomli.load(the_file)
-    elif file_type == 'pickle':
-        with open(path, 'rb') as the_file:
-            content = the_file.read()
-            content = pickle_load(content)
-    elif file_type in {'csv', 'tsv'}:
-        try:
-            import clevercsv  # type: ignore
-            content = clevercsv.read_dicts(path)
-        except ImportError:  # pragma: no cover.
-            import csv
-            with open(path, 'r') as the_file:
-                content = list(csv.DictReader(the_file))
-
-        logger.info(f"NOTE: CSV content was empty in {path}")
-
-        # Everything in csv is string but we try to automatically convert any numbers we find
-        for row in content:
-            for key, value in row.items():
-                value = value.strip()
-                for type_ in [int, float, complex]:
-                    try:
-                        value = type_(value)
-                    except Exception:
-                        pass
-                    else:
-                        row[key] = value
-                        break
-    else:
-        raise UnsupportedFormatErr(f'Only json, yaml, toml, csv, tsv and pickle are supported.\n'
-                                   f' The {file_type} extension is not known.')
-    return content
-
+    pass
 
 def save_content_to_path(content, path, file_type=None, keep_backup=True):
     """
     Saves and serializes the content of the path.
     """
-
-    backup_path = f"{path}.bak"
-    os.rename(path, backup_path)
-
-    try:
-        _save_content(
-            content=content, path=path,
-            file_type=file_type, keep_backup=keep_backup)
-    except Exception:
-        os.rename(backup_path, path)
-        raise
-    else:
-        if not keep_backup:
-            os.remove(backup_path)
-
+    pass
 
 def _save_content(content, path, file_type, keep_backup=True):
-    if file_type == 'json':
-        with open(path, 'w') as the_file:
-            content = json_dumps(content)
-            the_file.write(content)  # type: ignore
-    elif file_type in {'yaml', 'yml'}:
-        try:
-            import yaml
-        except ImportError:  # pragma: no cover.
-            raise ImportError('Pyyaml needs to be installed.') from None  # pragma: no cover.
-        with open(path, 'w') as the_file:
-            content = yaml.safe_dump(content, stream=the_file)
-    elif file_type == 'toml':
-        try:
-            import tomli_w
-        except ImportError:  # pragma: no cover.
-            raise ImportError('Tomli-w needs to be installed.') from None  # pragma: no cover.
-        with open(path, 'wb') as the_file:
-            content = tomli_w.dump(content, the_file)
-    elif file_type == 'pickle':
-        with open(path, 'wb') as the_file:
-            content = pickle_dump(content, file_obj=the_file)
-    elif file_type in {'csv', 'tsv'}:
-        try:
-            import clevercsv  # type: ignore
-            dict_writer = clevercsv.DictWriter
-        except ImportError:  # pragma: no cover.
-            import csv
-            dict_writer = csv.DictWriter
-        with open(path, 'w', newline='') as csvfile:
-            fieldnames = list(content[0].keys())
-            writer = dict_writer(csvfile, fieldnames=fieldnames)
-            writer.writeheader()
-            writer.writerows(content)
-    else:
-        raise UnsupportedFormatErr('Only json, yaml, toml, csv, tsv and pickle are supported.\n'
-                                   f' The {file_type} extension is not known.')
-    return content
-
+    pass
 
 def _serialize_decimal(value):
-    if value.as_tuple().exponent == 0:
-        return int(value)
-    else:
-        return float(value)
-
+    pass
 
 def _serialize_tuple(value):
-    if hasattr(value, '_asdict'):  # namedtuple
-        return value._asdict()
-    return value
-
+    pass
 
 def _serialize_bytes(value):
     """
@@ -647,135 +282,35 @@ def _serialize_bytes(value):
     First tries UTF-8 decoding for backward compatibility.
     Falls back to base64 encoding for binary data.
     """
-    try:
-        return value.decode('utf-8')
-    except UnicodeDecodeError:
-        return base64.b64encode(value).decode('ascii')
-
-
-JSON_CONVERTOR = {
-    decimal.Decimal: _serialize_decimal,
-    SetOrdered: list,
-    orderly_set.StableSetEq: list,
-    set: list,
-    type: lambda x: x.__name__,
-    bytes: _serialize_bytes,
-    datetime.datetime: lambda x: x.isoformat(),
-    uuid.UUID: lambda x: str(x),
-    np_float32: float,
-    np_float64: float,
-    np_int32: int,
-    np_int64: int,
-    np_ndarray: lambda x: x.tolist(),
-    tuple: _serialize_tuple,
-    Mapping: dict,
-    NotPresent: str,
-    ipranges: str,
-    memoryview: lambda x: x.tobytes(),
-    KeysView: list,
-}
-
+    pass
+JSON_CONVERTOR = {decimal.Decimal: _serialize_decimal, SetOrdered: list, orderly_set.StableSetEq: list, set: list, type: lambda x: x.__name__, bytes: _serialize_bytes, datetime.datetime: lambda x: x.isoformat(), uuid.UUID: lambda x: str(x), np_float32: float, np_float64: float, np_int32: int, np_int64: int, np_ndarray: lambda x: x.tolist(), tuple: _serialize_tuple, Mapping: dict, NotPresent: str, ipranges: str, memoryview: lambda x: x.tobytes(), KeysView: list}
 if PydanticBaseModel is not pydantic_base_model_type:
     JSON_CONVERTOR[PydanticBaseModel] = lambda x: x.model_dump()
 
-
 def json_convertor_default(default_mapping=None):
-    if default_mapping:
-        _convertor_mapping = JSON_CONVERTOR.copy()
-        _convertor_mapping.update(default_mapping)
-    else:
-        _convertor_mapping = JSON_CONVERTOR
-
-    def _convertor(obj):
-        for original_type, convert_to in _convertor_mapping.items():
-            if isinstance(obj, original_type):
-                return convert_to(obj)
-        # This is to handle reverse() which creates a generator of type list_reverseiterator
-        if obj.__class__.__name__ == 'list_reverseiterator':
-            return list(copy(obj))
-        # 3) gather @property values by scanning __class__.__dict__ and bases
-        props = {}
-        for cls in obj.__class__.__mro__:
-            for name, descriptor in cls.__dict__.items():
-                if isinstance(descriptor, property) and not name.startswith('_'):
-                    try:
-                        props[name] = getattr(obj, name)
-                    except Exception:
-                        # skip properties that error out
-                        pass
-        if props:
-            return props
-
-        # 4) fallback: public __dict__ entries
-        if hasattr(obj, '__dict__'):
-            return {
-                k: v
-                for k, v in vars(obj).items()
-                if not k.startswith('_')
-            }
-
-        # 5) give up
-        raise TypeError(
-            f"Don't know how to JSON-serialize {obj!r} "
-            f"(type {type(obj).__name__}); "
-            "consider adding it to default_mapping."
-        )
-
-    return _convertor
-
+    pass
 
 class JSONDecoder(json.JSONDecoder):
 
     def __init__(self, *args, **kwargs):
-        json.JSONDecoder.__init__(self, object_hook=self.object_hook, *args, **kwargs)
+        json.JSONDecoder.__init__(self, *args, object_hook=self.object_hook, **kwargs)
 
-    def object_hook(self, obj):  # type: ignore
-        if 'old_type' in obj and 'new_type' in obj:
-            for type_key in ('old_type', 'new_type'):
-                type_str = obj[type_key]
-                obj[type_key] = TYPE_STR_TO_TYPE.get(type_str, type_str)
-
-        return obj
-
-
+    def object_hook(self, obj):
+        pass
 
 @overload
-def json_dumps(
-    item: Any,
-    **kwargs,
-) -> str:
-    ...
-
+def json_dumps(item: Any, **kwargs) -> str:
+    pass
 
 @overload
-def json_dumps(
-    item: Any,
-    default_mapping:Optional[dict],
-    force_use_builtin_json: bool,
-    return_bytes:Literal[True],
-    **kwargs,
-) -> bytes:
-    ...
-
+def json_dumps(item: Any, default_mapping: Optional[dict], force_use_builtin_json: bool, return_bytes: Literal[True], **kwargs) -> bytes:
+    pass
 
 @overload
-def json_dumps(
-    item: Any,
-    default_mapping:Optional[dict],
-    force_use_builtin_json: bool,
-    return_bytes:Literal[False],
-    **kwargs,
-) -> str:
-    ...
+def json_dumps(item: Any, default_mapping: Optional[dict], force_use_builtin_json: bool, return_bytes: Literal[False], **kwargs) -> str:
+    pass
 
-
-def json_dumps(
-    item: Any,
-    default_mapping:Optional[dict]=None,
-    force_use_builtin_json: bool = False,
-    return_bytes: bool = False,
-    **kwargs,
-) -> Union[str, bytes]:
+def json_dumps(item: Any, default_mapping: Optional[dict]=None, force_use_builtin_json: bool=False, return_bytes: bool=False, **kwargs) -> Union[str, bytes]:
     """
     Dump json with extra details that are not normally json serializable
 
@@ -786,31 +321,5 @@ def json_dumps(
         When True, we use Python's builtin Json library for serialization,
         even if Orjson is installed.
     """
-    if orjson and not force_use_builtin_json:
-        indent = kwargs.pop('indent', None)
-        kwargs['option'] = orjson.OPT_NON_STR_KEYS | orjson.OPT_SERIALIZE_NUMPY
-        if indent:
-            kwargs['option'] |= orjson.OPT_INDENT_2
-        if 'sort_keys' in kwargs:
-            raise TypeError(
-                "orjson does not accept the sort_keys parameter. "
-                "If you need to pass sort_keys, set force_use_builtin_json=True "
-                "to use Python's built-in json library instead of orjson.")
-        result = orjson.dumps(
-            item,
-            default=json_convertor_default(default_mapping=default_mapping),
-            **kwargs)
-        if return_bytes:
-            return result
-        return result.decode(encoding='utf-8')
-    else:
-        result = json.dumps(
-            item,
-            default=json_convertor_default(default_mapping=default_mapping),
-            **kwargs)
-        if return_bytes:
-            return result.encode(encoding='utf-8')
-        return result
-
-
+    pass
 json_loads = partial(json.loads, cls=JSONDecoder)
